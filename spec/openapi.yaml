@@ -30,7 +30,7 @@ info:
     name: Flat
     url: https://flat.io/developers/docs/api/
     email: developers@flat.io
-  version: 2.26.2
+  version: 2.27.0
   x-logo:
     url: https://prod.flat-cdn.com/img/logo-flat.svg
 servers:
@@ -100,8 +100,10 @@ paths:
         The credit ledger of the authenticated account, sorted by creation date descending
         (most recent entry first).
 
-        Every entry that moved the balance is listed: the deductions taken when an import
-        runs, and the top-ups added by a credit pack.
+        Every entry that moved the user's own balance is listed: the deductions taken when an
+        import runs, and the top-ups added by a credit pack. Deductions paid from the school's
+        credits (`source: organization`, Flat for Education) are listed only with
+        `includeOrganization`.
 
         Reversing a deduction does not add an entry, it flips the original one's `state` to
         `canceled`. Canceled entries stay in the list, so an import that was charged and then
@@ -113,6 +115,28 @@ paths:
         The current balance is not computed from this list: read it from `getOmrCapabilities`.
       operationId: listBillingCreditsHistory
       parameters:
+      - name: feature
+        in: query
+        required: false
+        description: |
+          Only the entries of this product. AI conversations (`assistant`) write one entry per
+          message, so filtering keeps a product's history readable.
+        schema:
+          type: string
+          enum:
+          - omr
+          - assistant
+      - name: includeOrganization
+        in: query
+        required: false
+        description: |
+          Also list the deductions this user's imports and conversations took from their school's
+          credits (`source: organization`). Off by default, for clients that only know the
+          personal sources.
+        schema:
+          type: boolean
+          default: false
+      - $ref: '#/components/parameters/fractionalCredits'
       - $ref: '#/components/parameters/limit'
       - $ref: '#/components/parameters/next'
       - $ref: '#/components/parameters/previous'
@@ -137,6 +161,8 @@ paths:
       security:
       - OAuth2:
         - omr
+        - ai_credits.readonly
+        - ai_credits
   /classes:
     get:
       tags:
@@ -328,7 +354,7 @@ paths:
       - Class
       summary: Activate the class
       description: |
-        Mark the class as `active`. This is mainly used for classes synchronized from Clever that are initially with an `inactive` state and hidden in the UI.
+        Mark an `inactive` class as `active`. Inactive classes are hidden in the UI.
       operationId: activateClass
       responses:
         '200':
@@ -444,7 +470,6 @@ paths:
       - Class
       summary: Assignments listing
       operationId: listAssignments
-      parameters: []
       responses:
         '200':
           description: List of assignments for the class
@@ -514,7 +539,6 @@ paths:
         A teacher of the class sees the assignment as authored. A student sees the same document
         with the teacher-only fields omitted, `teacherInstructions` among them.
       operationId: getAssignment
-      parameters: []
       responses:
         '200':
           description: The assignment has been retrieved
@@ -929,7 +953,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/AssignmentSubmissionHistory'
         '403':
-          description: Not granted to access to this submission
+          description: Not granted to access this submission
           content:
             application/json:
               schema:
@@ -970,7 +994,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/AssignmentSubmissionComment'
         '403':
-          description: Not granted to access to this submission
+          description: Not granted to access this submission
           content:
             application/json:
               schema:
@@ -1009,7 +1033,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssignmentSubmissionComment'
         '403':
-          description: Not granted to access to this submission
+          description: Not granted to access this submission
           content:
             application/json:
               schema:
@@ -1054,7 +1078,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/AssignmentSubmissionComment'
         '403':
-          description: Not granted to access to this submission
+          description: Not granted to access this submission
           content:
             application/json:
               schema:
@@ -1309,7 +1333,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       responses:
@@ -1320,7 +1344,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Collection'
         '403':
-          description: Not granted to access to this collection
+          description: Not granted to access this collection
           content:
             application/json:
               schema:
@@ -1360,7 +1384,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Collection'
         '403':
-          description: Not granted to access to this collection
+          description: Not granted to access this collection
           content:
             application/json:
               schema:
@@ -1388,12 +1412,11 @@ paths:
       description: |
         This method will schedule the deletion of the collection. Until deleted, the collection will be available in the `trash`.
       operationId: deleteCollection
-      parameters: []
       responses:
         '204':
           description: Collection deleted
         '403':
-          description: Not granted to access to this collection
+          description: Not granted to access this collection
           content:
             application/json:
               schema:
@@ -1467,7 +1490,7 @@ paths:
     - name: sharingKey
       in: query
       description: |
-        This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
       schema:
         type: string
     get:
@@ -1538,6 +1561,7 @@ paths:
       security:
       - OAuth2:
         - collections
+        - collections.readonly
   /collections/{collection}/scores/{score}:
     parameters:
     - name: collection
@@ -1562,7 +1586,7 @@ paths:
     - name: sharingKey
       in: query
       description: |
-        This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
       schema:
         type: string
     put:
@@ -1581,7 +1605,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScoreDetails'
         '403':
-          description: Not granted to access to this collection or score
+          description: Not granted to access this collection or score
           content:
             application/json:
               schema:
@@ -1602,11 +1626,6 @@ paths:
       - OAuth2:
         - collections
         - collections.add_scores
-      requestBody:
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
     delete:
       tags:
       - Collection
@@ -1619,7 +1638,7 @@ paths:
         '204':
           description: Score removed from the collection
         '403':
-          description: Not granted to access to this collection
+          description: Not granted to access this collection
           content:
             application/json:
               schema:
@@ -1639,13 +1658,212 @@ paths:
       security:
       - OAuth2:
         - collections
+  /collections/{collection}/collaborators:
+    parameters:
+    - name: collection
+      in: path
+      description: |
+        Unique identifier of the collection.
+
+        The following aliases are supported:
+        - `root`: **Deprecated.** The root collection of the account
+        - `trash`: Automatically contains resources that have been deleted
+      required: true
+      schema:
+        type: string
+    - name: sharingKey
+      in: query
+      description: |
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+      schema:
+        type: string
+    get:
+      tags:
+      - Collection
+      summary: List the collaborators
+      description: |
+        This API call will list the different collaborators of a collection and their rights on the document. The returned list will at least contain the owner of the document.
+
+        Collaborators can be a single user (the object `user` will be populated) or a group (the object `group` will be populated).
+      operationId: getCollectionCollaborators
+      responses:
+        '200':
+          description: List of collaborators
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ResourceCollaborator'
+        '403':
+          description: Not granted to access this collection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '404':
+          description: Collection not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - collections
+        - collections.readonly
+    post:
+      tags:
+      - Collection
+      summary: Add a new collaborator
+      description: |
+        Share a collection with a single user or a group. This API call allows you to add, invite and update the collaborators of a resource.
+        - To add an existing Flat user to the resource, specify their unique identifier in the `user` property.
+        - To invite an external user to the resource, specify their email in the `userEmail` property.
+        - To add a Flat group to the resource, specify its unique identifier in the `group` property.
+        - To update an existing collaborator, process the same request with different rights.
+      operationId: addCollectionCollaborator
       requestBody:
         content:
-          application/x-www-form-urlencoded:
+          application/json:
             schema:
-              type: object
-      parameters:
-      - $ref: '#/components/parameters/eventProperties'
+              $ref: '#/components/schemas/ResourceCollaboratorCreation'
+        required: true
+      responses:
+        '200':
+          description: The newly added collaborator metadata
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceCollaborator'
+        '402':
+          description: This method can't be used with the current plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '403':
+          description: |
+            Not granted to manage this collection or don't have the capability `canShare` on the collection.
+            `COLLECTION_CANNOT_SHARE`: sharing collections is not available for this account (Flat for Education accounts cannot share collections yet).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '404':
+          description: Collection not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - collections
+      x-codegen-request-body-name: body
+  /collections/{collection}/collaborators/{collaborator}:
+    parameters:
+    - name: collection
+      in: path
+      description: |
+        Unique identifier of the collection.
+
+        The following aliases are supported:
+        - `root`: **Deprecated.** The root collection of the account
+        - `trash`: Automatically contains resources that have been deleted
+      required: true
+      schema:
+        type: string
+    - name: collaborator
+      in: path
+      description: |
+        Unique identifier of a **collaborator permission**, or unique identifier of a **User**, or unique identifier of a **Group**
+      required: true
+      schema:
+        type: string
+    - name: sharingKey
+      in: query
+      description: |
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+      schema:
+        type: string
+    get:
+      tags:
+      - Collection
+      summary: Get a collaborator
+      description: |
+        Get the information about a collaborator (User or Group).
+      operationId: getCollectionCollaborator
+      responses:
+        '200':
+          description: Collaborator information
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ResourceCollaborator'
+        '403':
+          description: Not granted to access this collection
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '404':
+          description: Collection or collaborator not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - collections
+        - collections.readonly
+    delete:
+      tags:
+      - Collection
+      summary: Delete a collaborator
+      description: |
+        Remove the specified collaborator from the collection
+      operationId: removeCollectionCollaborator
+      responses:
+        '204':
+          description: The collaborator has been removed
+        '403':
+          description: Not granted to manage this score
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '404':
+          description: Score or collaborator not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - collections
   /eduResources:
     get:
       tags:
@@ -1828,7 +2046,6 @@ paths:
       - EduResources
       operationId: getEduResource
       summary: Get an education resource
-      parameters: []
       responses:
         '200':
           description: Fetched resource
@@ -2128,7 +2345,6 @@ paths:
         - edu.classes
         - edu.classes.readonly
         - edu.admin
-        - edu.admin.readonly
         - edu.admin.users.readonly
       parameters:
       - name: type
@@ -2623,6 +2839,7 @@ paths:
       operationId: getOmrCapabilities
       parameters:
       - $ref: '#/components/parameters/xFlatLocale'
+      - $ref: '#/components/parameters/fractionalCredits'
       responses:
         '200':
           description: Capabilities
@@ -2639,6 +2856,7 @@ paths:
       security:
       - OAuth2:
         - omr
+        - omr.readonly
   /omr/jobs:
     post:
       tags:
@@ -2685,6 +2903,16 @@ paths:
                 $ref: '#/components/schemas/OmrJob'
         '402':
           description: Account overquota or feature not included
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '403':
+          description: |
+            * `AI_DISABLED`: the account turned AI features off in its AI preferences. Do
+              not offer an upgrade.
+            * `OMR_DISABLED`: PDF and image imports are turned off for everyone for now (for
+              example during an incident). Jobs already started finish. Try again later.
           content:
             application/json:
               schema:
@@ -2749,6 +2977,7 @@ paths:
       security:
       - OAuth2:
         - omr
+        - omr.readonly
   /omr/jobs/{job}:
     parameters:
     - name: job
@@ -2796,6 +3025,7 @@ paths:
       security:
       - OAuth2:
         - omr
+        - omr.readonly
     delete:
       tags:
       - OMR
@@ -2954,6 +3184,7 @@ paths:
       security:
       - OAuth2:
         - omr
+        - omr.readonly
   /omr/jobs/{job}/start:
     parameters:
     - name: job
@@ -2985,6 +3216,16 @@ paths:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '402':
           description: Insufficient credits or quota
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '403':
+          description: |
+            * `AI_DISABLED`: the account turned AI features off in its AI preferences. Do
+              not offer an upgrade.
+            * `OMR_DISABLED`: PDF and image imports are turned off for everyone for now (for
+              example during an incident). Jobs already started finish. Try again later.
           content:
             application/json:
               schema:
@@ -3035,6 +3276,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OmrJob'
+        '403':
+          description: |
+            * `AI_DISABLED`: the account turned AI features off in its AI preferences since the job
+              started. Do not offer an upgrade.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
         '409':
           description: Job is not awaiting this step
           content:
@@ -3066,7 +3315,11 @@ paths:
         * `musicxml`: Uncompressed MusicXML (plain text `.xml`, `application/vnd.recordare.musicxml+xml`).
         * `mxl`: Compressed MusicXML (zip archive `.mxl`, `application/vnd.recordare.musicxml`), the same notation as `musicxml` but smaller to download.
         * `midi`: Standard MIDI file (`.mid`, `audio/midi`).
+        * `abc`: ABC notation (plain text `.abc`, `text/vnd.abc`). ABC cannot express every notation construct, so some details may be simplified or dropped.
+        * `pdf`: Engraved sheet music (`.pdf`, `application/pdf`), useful to check the recognized result visually. It is engraved by Flat's own engine, so the layout can differ from the same MusicXML opened in another music notation software.
+        * `flat`: Flat score file (`.flat`, `application/octet-stream`), which can be imported back into Flat without any conversion loss.
         * `thumbnail.png`: PNG preview of the first page (`image/png`).
+        * `mp3`: Audio rendering of the recognized score (`.mp3`, `audio/mpeg`). Rendered once rather than converted on each download: see the `202` response.
       required: true
       schema:
         type: string
@@ -3074,7 +3327,11 @@ paths:
         - musicxml
         - mxl
         - midi
+        - abc
+        - pdf
+        - flat
         - thumbnail.png
+        - mp3
     get:
       tags:
       - OMR
@@ -3083,8 +3340,35 @@ paths:
         Stream the finalized result in the requested format. Available once the job is `done`.
         For `output: musicxml` jobs this is the primary way to retrieve the result; no library
         score is created.
+
+        Rendered exports (`mp3`) are produced once and then stored with the job. When the job was
+        created with the format in `requestedExports`, it is ready as soon as the job is `done`.
+        Otherwise the first request starts the rendering and answers `202` with a `Task`: poll
+        `getTask` (or this endpoint again, after `Retry-After` seconds) until it is `done`, then
+        download the file here. Concurrent requests share the same rendering. A rendering that
+        failed is not retried and answers `OMR_EXPORT_RENDERING_FAILED`.
       operationId: getOmrJobExport
       parameters:
+      - name: layout
+        in: query
+        description: |
+          System and page breaks of a `musicxml` or `mxl` export. Other formats ignore it.
+
+          * `source` (default): a `<print new-system>` at every system start of the uploaded
+            document, and `new-page` at every page start, for apps that align the result with the
+            original pages.
+          * `engraved`: the breaks of Flat's own engraving, the same layout as the `pdf` export.
+            When the uploaded document packs more music per system than Flat engraves, the
+            export carries no `<print>` breaks and the reading software lays the score out on
+            its own.
+
+          A result that holds no source breaks returns the same file for both values.
+        schema:
+          type: string
+          enum:
+          - source
+          - engraved
+          default: source
       - $ref: '#/components/parameters/xFlatLocale'
       responses:
         '200':
@@ -3099,6 +3383,19 @@ paths:
               schema:
                 type: string
                 format: binary
+        '202':
+          description: |
+            Rendered export (`mp3`) not ready yet. The body is the rendering `Task`, to poll with
+            `getTask`.
+          headers:
+            Retry-After:
+              description: Suggested number of seconds to wait before requesting the export again.
+              schema:
+                type: integer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Task'
         '404':
           description: Format not available for this job
           content:
@@ -3122,6 +3419,7 @@ paths:
       security:
       - OAuth2:
         - omr
+        - omr.readonly
   /omr/jobs/{job}/cancel:
     parameters:
     - name: job
@@ -3798,7 +4096,7 @@ paths:
           **Also supported** (converted to MusicXML on import, some notation details may be lost):
           * **Guitar Pro**: `.gp`, `.gp3`, `.gp4`, `.gp5`, `.gpx`, `.gtp`
           * **MuseScore**: `.mscz`, `.mscx`
-          * **Finale**: `.musx`
+          * **Finale**: `.musx`, and `.mus` for Finale 2012 and earlier
           * **ABC notation**: `.abc` — MIME: `text/vnd.abc`
           * **PowerTab**: `.ptb`
           * **Capella**: `.cap`, `.capx`
@@ -3866,6 +4164,17 @@ paths:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '402':
           description: Account overquota or feature not included in plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '403':
+          description: |
+            * `AI_DISABLED`: importing a PDF or an image runs OMR, which the account turned off in its
+              AI preferences. A PDF exported from Flat is still imported. Do not offer an upgrade.
+            * `OMR_DISABLED`: PDF and image imports run OMR, which is turned off for everyone for now
+              (for example during an incident). A PDF exported from Flat is still imported. Try
+              again later.
           content:
             application/json:
               schema:
@@ -3971,7 +4280,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       responses:
@@ -3988,7 +4297,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4041,7 +4350,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4159,7 +4468,12 @@ paths:
       - Class
       summary: List submissions related to the score
       description: |
-        This API call will list the different assignments submissions where the score is attached. This method can be used by anyone who is part of the organization and has at least read access to the document.
+        List the assignment submissions where the score is attached. The caller needs at least read access to the score, and the results depend on their role in the organization's classes:
+
+        - Teachers get the submissions of the classes they teach.
+        - Other members get only their own submissions, and the group submissions of the groups they belong to.
+
+        Submissions of classes the caller is not a member of are never listed, including for organization admins.
       operationId: getScoreSubmissions
       responses:
         '200':
@@ -4202,7 +4516,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       requestBody:
@@ -4225,7 +4539,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4268,7 +4582,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       responses:
@@ -4287,7 +4601,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4387,7 +4701,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       responses:
@@ -4404,7 +4718,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4455,13 +4769,6 @@ paths:
       security:
       - OAuth2:
         - scores
-      requestBody:
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-      parameters:
-      - $ref: '#/components/parameters/eventProperties'
   /scores/{score}/tracks:
     parameters:
     - name: score
@@ -4480,10 +4787,12 @@ paths:
 
         **Access Control for Performance Submission Tracks:**
 
-        Tracks with `purpose: 'performanceSubmission'` are filtered based on user role:
+        Tracks with `purpose: 'performanceSubmission'` are the recordings of a single student, and are filtered accordingly:
 
-        * **Students**: Can only see their own performance submission tracks, plus all non-performance tracks
-        * **Teachers and score admins**: Can see all tracks from all students
+        * **Score administrators**: Can see all the tracks of the score. Attaching a score to a performance assignment makes the teachers of the class administrators of it, which is how they see the recordings of their students.
+        * **Anyone else**: Can only see their own performance submission tracks, plus all non-performance tracks
+
+        Tracks with `purpose: 'personal'` are only returned to the user who created them, administrators included.
 
         The `assignment` query parameter can be used to filter tracks for a specific assignment, but the access control rules above still apply.
       operationId: listScoreTracks
@@ -4491,7 +4800,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       - name: assignment
@@ -4516,7 +4825,7 @@ paths:
                 items:
                   $ref: '#/components/schemas/ScoreTrack'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4544,8 +4853,10 @@ paths:
       description: |
         Use this method to add a new track to the score. This track can then be played on flat.io or in an embedded score.
         This API method supports media hosted on SoundCloud, YouTube and Vimeo.
+
+        Adding a track requires write rights on the score, except a track with `purpose: 'personal'`,
+        which only requires read rights and is only visible to its creator.
       operationId: addScoreTrack
-      parameters: []
       requestBody:
         content:
           application/json:
@@ -4560,7 +4871,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScoreTrackCreationResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4601,12 +4912,18 @@ paths:
       tags:
       - Score
       summary: Retrieve the details of an audio or video track linked to a score
+      description: |
+        Retrieve a single audio or video track of a score.
+
+        Tracks with `purpose: 'performanceSubmission'` follow the same access control as
+        `listScoreTracks`: they are only returned to the student who recorded them and to the administrators of the score.
+        Tracks with `purpose: 'personal'` are only returned to the user who created them.
       operationId: getScoreTrack
       parameters:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       responses:
@@ -4617,7 +4934,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScoreTrack'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4643,7 +4960,6 @@ paths:
       - Score
       summary: Update an audio or video track linked to a score
       operationId: updateScoreTrack
-      parameters: []
       requestBody:
         content:
           application/json:
@@ -4658,13 +4974,21 @@ paths:
               schema:
                 $ref: '#/components/schemas/ScoreTrack'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '404':
           description: Score or Track not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '409':
+          description: |
+            `TRACK_MODIFIED`: `ifModificationDate` was set and the track was modified since that date.
+            Fetch the track again, merge the changes and retry with its new `modificationDate`.
           content:
             application/json:
               schema:
@@ -4688,7 +5012,7 @@ paths:
         '204':
           description: Track removed
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4720,7 +5044,7 @@ paths:
     - name: sharingKey
       in: query
       description: |
-        This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
       schema:
         type: string
     get:
@@ -4769,7 +5093,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -4820,7 +5144,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score, to post a comment, or your API call triggered our spam filter.
+          description: Not granted to access this score, to post a comment, or your API call triggered our spam filter.
           content:
             application/json:
               schema:
@@ -4861,7 +5185,7 @@ paths:
     - name: sharingKey
       in: query
       description: |
-        This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
       schema:
         type: string
     put:
@@ -4889,7 +5213,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score or not the original comment creator
+          description: Not granted to access this score or not the original comment creator
           content:
             application/json:
               schema:
@@ -4920,7 +5244,7 @@ paths:
         '204':
           description: The comment has been deleted
         '403':
-          description: Not granted to access to this score or not the original comment creator
+          description: Not granted to access this score or not the original comment creator
           content:
             application/json:
               schema:
@@ -4941,13 +5265,6 @@ paths:
       - OAuth2:
         - scores.social
         - scores
-      requestBody:
-        content:
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-      parameters:
-      - $ref: '#/components/parameters/eventProperties'
   /scores/{score}/comments/{comment}/resolved:
     parameters:
     - name: score
@@ -4967,7 +5284,7 @@ paths:
     - name: sharingKey
       in: query
       description: |
-        This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
       schema:
         type: string
     put:
@@ -5052,7 +5369,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       responses:
@@ -5071,7 +5388,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -5099,7 +5416,6 @@ paths:
       description: |
         Update a score by uploading a new revision for this one.
       operationId: createScoreRevision
-      parameters: []
       requestBody:
         content:
           application/json:
@@ -5160,7 +5476,7 @@ paths:
     - name: sharingKey
       in: query
       description: |
-        This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+        This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
       schema:
         type: string
     get:
@@ -5185,7 +5501,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -5237,6 +5553,7 @@ paths:
         - wav
         - midi
         - flat
+        - pdf
         - thumbnail.png
         - synchronizationPoints
     get:
@@ -5245,7 +5562,7 @@ paths:
       summary: Get a score revision data
       description: |
         Retrieve the file corresponding to a score revision (the following formats are available): Flat JSON `json`, MusicXML
-        `mxl`/`xml`, ABC notation `abc`, MP3 `mp3`, WAV `wav`, MIDI `midi`, Flat `flat`, a thumbnail of the first page `thumbnail.png` or auto sync points `synchronizationPoints`.
+        `mxl`/`xml`, ABC notation `abc`, MP3 `mp3`, WAV `wav`, MIDI `midi`, Flat `flat`, PDF `pdf`, a thumbnail of the first page `thumbnail.png` or auto sync points `synchronizationPoints`.
 
         ABC notation is a text format that cannot express everything a score
         contains. Like MIDI, the export is lossy: notation that ABC has no equivalent
@@ -5255,7 +5572,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       - name: parts
@@ -5325,7 +5642,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -5383,7 +5700,7 @@ paths:
       - name: sharingKey
         in: query
         description: |
-          This sharing key must be specified to access to a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
+          This sharing key must be specified to access a score or collection with a `privacy` mode set to `privateLink` and the current user is not a collaborator of the document.
         schema:
           type: string
       requestBody:
@@ -5406,7 +5723,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
-          description: Not granted to access to this score
+          description: Not granted to access this score
           content:
             application/json:
               schema:
@@ -5428,6 +5745,162 @@ paths:
         - scores
         - scores.readonly
       x-codegen-request-body-name: body
+  /scores/{score}/source:
+    parameters:
+    - name: score
+      in: path
+      description: |
+        Unique identifier of the score document. This can be a Flat Score unique identifier (i.e. `ScoreDetails.id`) or, if the score is also a Google Drive file, the Drive file unique identifier prefixed with `drive-` (e.g. `drive-0B000000000`).
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - Score
+      summary: Get the scanned source of a score
+      description: |
+        Get the manifest of the scanned pages and source map of a score imported from a scan or
+        PDF. Only the collaborators of the score can read it: viewers of a public or shared score
+        cannot.
+
+        The response carries an `ETag` identifying the source and the served format: send it back in `If-None-Match`
+        to get a `304` when nothing changed.
+      operationId: getScoreSource
+      parameters:
+      - name: If-None-Match
+        in: header
+        description: ETag of a previous response
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The source manifest
+          headers:
+            ETag:
+              description: Identifies the stored source and the served format
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreSourceManifest'
+        '304':
+          description: The source did not change since the ETag sent in `If-None-Match`
+        '403':
+          description: '`SCORE_SOURCE_NOT_ACCESSIBLE`: not a collaborator of this score'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '404':
+          description: |
+            Score not found, or `SCORE_SOURCE_NOT_FOUND`: the score has no source (not imported from a
+            scan, or the source is not available yet)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - scores
+        - scores.readonly
+  /scores/{score}/source/pages/{index}:
+    parameters:
+    - name: score
+      in: path
+      description: |
+        Unique identifier of the score document. This can be a Flat Score unique identifier (i.e. `ScoreDetails.id`) or, if the score is also a Google Drive file, the Drive file unique identifier prefixed with `drive-` (e.g. `drive-0B000000000`).
+      required: true
+      schema:
+        type: string
+    - name: index
+      in: path
+      description: Index of the page in the source manifest (`ScoreSourcePage.index`)
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    get:
+      tags:
+      - Score
+      summary: Get a scanned page of a score
+      description: |
+        Redirect (`302`) to a temporary signed URL of a page image (WebP) of the score's source,
+        valid for about an hour. Only the collaborators of the score can read it.
+      operationId: getScoreSourcePage
+      parameters:
+      - name: size
+        in: query
+        description: |
+          Image size:
+          * `half`: half the resolution of `full`
+          * `full`: the stored resolution, with the aspect ratio of the page frame
+        schema:
+          type: string
+          enum:
+          - half
+          - full
+          default: full
+      - name: url
+        in: query
+        description: Return a JSON with the `url` instead of redirecting
+        schema:
+          type: boolean
+      - name: If-None-Match
+        in: header
+        description: ETag of a previous image response
+        schema:
+          type: string
+      responses:
+        '200':
+          description: |
+            The signed URL when `url` is `true`, or the image itself when the storage cannot sign
+            URLs
+          headers:
+            ETag:
+              description: Hash of the image, when the image itself is returned
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreSourcePageUrl'
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '302':
+          description: Redirect to the signed URL of the image
+        '304':
+          description: The image did not change since the ETag sent in `If-None-Match`
+        '403':
+          description: '`SCORE_SOURCE_NOT_ACCESSIBLE`: not a collaborator of this score'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '404':
+          description: Score not found, or `SCORE_SOURCE_NOT_FOUND` for a missing source or page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - scores
+        - scores.readonly
   /tasks/{task}:
     parameters:
     - name: task
@@ -5464,7 +5937,7 @@ paths:
     - name: user
       in: path
       description: |
-        This route parameter is the unique identifier of the user. You can specify an email instead of a unique identifier. If you are executing this request authenticated, you can use `me` as a value instead of the current User unique identifier to work on the current authenticated user.
+        This route parameter is the unique identifier of the user. An email can be used instead of a unique identifier only by an authenticated Flat for Education user looking up a member of their own organization; any other email lookup returns `USER_NOT_FOUND`. If you are executing this request authenticated, you can use `me` as a value instead of the current User unique identifier to work on the current authenticated user.
       required: true
       schema:
         type: string
@@ -5668,6 +6141,10 @@ components:
             edu.admin.users.readonly: Read-only access to the users and invitations of the organization.
             tasks.readonly: Read-only access to export tasks created by this account.
             omr: Run Optical Music Recognition jobs and download their results. The `library` output additionally requires the `scores` scope.
+            omr.readonly: Read-only access to Optical Music Recognition jobs and their results.
+            ai_credits: |
+              Read the AI credit balance and its history, and record the AI credit packs bought through an in-app purchase. Spending credits needs no extra scope: the scope of the feature that spends them (such as `omr`) covers it.
+            ai_credits.readonly: Read-only access to the AI credit balance and its history.
   schemas:
     AppScopes:
       type: string
@@ -5696,6 +6173,9 @@ components:
       - edu.admin.users.readonly
       - tasks.readonly
       - omr
+      - omr.readonly
+      - ai_credits
+      - ai_credits.readonly
     AssignmentType:
       type: string
       description: Type of the assignment
@@ -5727,8 +6207,22 @@ components:
           - canPublishInClass
           - canArchive
           - canUnarchive
+          - canViewQuestions
+          - canPrint
+          - canPreviewAsStudent
+          - canCopy
+          - canViewGrades
+          - canGrade
+          - canExportGrades
+          - canReturn
+          - canReset
+          - canComment
           type: object
-          description: Capabilities the current user has on this assignment. Each capability corresponds to a fine-grained action that a user may take.
+          description: |
+            Capabilities the current user has on this assignment. Each capability corresponds to a fine-grained action that a user may take.
+
+            Every key is sent on every assignment response. A client must treat a missing key as `false`.
+            Capabilities describe teacher and admin actions: they are all `false` for students and the test student, except `canComment`.
           properties:
             canEdit:
               type: boolean
@@ -5760,6 +6254,41 @@ components:
               type: boolean
               description: |
                 Whether the current user can unarchive the assignment
+            canViewQuestions:
+              type: boolean
+              description: |-
+                Whether the current user can read the questions (worksheet exercises, scores to perform) of this assignment.
+            canPrint:
+              type: boolean
+              description: Whether the current user can print the assignment
+            canPreviewAsStudent:
+              type: boolean
+              description: Whether the current user can open the assignment as the test student ("Preview")
+            canCopy:
+              type: boolean
+              description: |
+                Whether the current user can copy the assignment: "Make a copy", "Save to My Assignments", or copy it to edit it.
+                Publishing it in a class with `POST /eduResources/{resource}/useInClass` is governed by `canPublishInClass`, not by this.
+            canViewGrades:
+              type: boolean
+              description: Whether the current user can read the grades, points and scores of the submissions (Grade column, review panels, Students' progress)
+            canGrade:
+              type: boolean
+              description: Whether the current user can set or change a grade, points or a rubric score, including the performance autograding severity
+            canExportGrades:
+              type: boolean
+              description: Whether the current user can export the submissions' grades (CSV, Excel)
+            canReturn:
+              type: boolean
+              description: Whether the current user can return a submission
+            canReset:
+              type: boolean
+              description: Whether the current user can reset (delete) a submission, giving the student a new attempt
+            canComment:
+              type: boolean
+              description: |
+                Whether the current user, teacher or student, can comment on the submissions of this class assignment.
+                False on a library assignment.
         title:
           type: string
           description: Title of the assignment
@@ -5865,6 +6394,20 @@ components:
             * `false`: Tempo is fixed to the original score tempo
 
             Only set when type is 'performance'.
+        allowStartingPitch:
+          type: boolean
+          description: |
+            For performance assignments: Enable students to play the first note of their part
+            before they start recording, to find their starting pitch.
+            Only set when type is 'performance'.
+        lockMetronome:
+          type: boolean
+          description: |
+            For performance assignments: the metronome is always on during a take, and students
+            cannot turn it off.
+
+            Only applies when `allowMetronome` is `true`: the API stores `false` when the metronome
+            is not allowed. Defaults to `false`. Only set when type is 'performance'.
         freeRecord:
           type: boolean
           description: |
@@ -5873,7 +6416,7 @@ components:
             When `true`, no score is attached to the assignment. Students freely record a varied
             repertoire or an ensemble performance without being constrained by a single score's
             structure or duration, and all score-dependent options (playback, metronome, backtracking,
-            speed control) are hidden.
+            speed control, starting pitch) are hidden.
 
             Only set when type is 'performance'.
       description: Assignment details
@@ -6028,6 +6571,20 @@ components:
             * `false`: Tempo is fixed to the original score tempo
 
             Only set when type is 'performance'.
+        allowStartingPitch:
+          type: boolean
+          description: |
+            For performance assignments: Enable students to play the first note of their part
+            before they start recording, to find their starting pitch.
+            Only set when type is 'performance'.
+        lockMetronome:
+          type: boolean
+          description: |
+            For performance assignments: the metronome is always on during a take, and students
+            cannot turn it off.
+
+            Only applies when `allowMetronome` is `true`: the API stores `false` when the metronome
+            is not allowed. Defaults to `false`. Only set when type is 'performance'.
         freeRecord:
           type: boolean
           description: |
@@ -6036,7 +6593,7 @@ components:
             When `true`, no score is attached to the assignment. Students freely record a varied
             repertoire or an ensemble performance without being constrained by a single score's
             structure or duration, and all score-dependent options (playback, metronome, backtracking,
-            speed control) are hidden.
+            speed control, starting pitch) are hidden.
 
             Only set when type is 'performance'.
       example:
@@ -6251,10 +6808,13 @@ components:
         classroom: 58c4725345cd836264f0b29e
         assignment: 58c49068524c03ec576ca43c
         creator: 559eb5c7f0d4d5e46d03781d
+        creationDate: 2024-04-19T12:29:37.191000Z
+        submissionDate: 2024-04-19T12:29:37.191000Z
         attachments:
         - type: flat
           score: 58c4955a226ffff257211a8d
           title: Hello - Student
+        returnDate: 2024-04-19T12:29:37.191000Z
         returnCreator: 559eb5c7f0d4d5e46d000000
         grade: 80
         draftGrade: 82
@@ -6510,7 +7070,12 @@ components:
                 description: Resource ID in the LMS
           issue:
             type: string
-            description: Detected issue for this assignment
+            description: |
+              Detected issue blocking the students on this assignment.
+
+              * `ASSIGNMENT_NOT_OPENED_WITH_LTI`: the student must re-open the assignment from their LMS
+              * `TEAMS_ASSIGNMENT_NOT_PUBLISHED`: the linked Microsoft Teams assignment is still a draft, the teacher has to publish it on Teams
+              * `TEAMS_ASSIGNMENT_SCHEDULED`: the linked Microsoft Teams assignment is scheduled and will be released by Teams at `microsoftGraph.assignDateTime`
         example:
           id: 636a724a89a6eaa0a54c3900
           title: My first assignment
@@ -6518,6 +7083,9 @@ components:
           state: active
           creator: 5832bf149995c4024bd6de7d
           classroom: 58c4725345cd836264f0b29e
+          creationDate: 2024-04-19T12:29:37.191000Z
+          dueDate: 2024-04-19T12:29:37.191000Z
+          scheduledDate: 2024-04-19T12:29:37.191000Z
           maxPoints: 100
           attachments:
           - type: flat
@@ -6547,6 +7115,8 @@ components:
             classroom: 58c4725345cd836264f0b29e
             assignment: 58c49068524c03ec576ca43c
             creator: 559eb5c7f0d4d5e46d03781d
+            creationDate: 2024-04-19T12:29:37.191000Z
+            submissionDate: 2024-04-19T12:29:37.191000Z
             attachments:
             - type: flat
               score: 58c4955a226ffff257211a8d
@@ -6627,6 +7197,8 @@ components:
             score: '0000000000000000'
           - type: link
             url: https://flat.io/developers
+          scheduledDate: 2024-04-19T12:29:37.191000Z
+          dueDate: 2024-04-19T12:29:37.191000Z
     ApiAccessToken:
       type: object
       properties:
@@ -6661,6 +7233,8 @@ components:
         id: '0000000000000000'
         name: API Access Token name
         token: '00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000'
+        issuedDate: 2024-04-19T12:29:37.191000Z
+        expirationDate: 2024-04-19T12:29:37.191000Z
         scopes:
         - account.public_profile
         - account.education_profile
@@ -6861,47 +7435,6 @@ components:
               type: string
               description: Link to MusicFirst Classroom class
           description: Meta information provided by MusicFirst Classroom
-        clever:
-          type: object
-          properties:
-            id:
-              type: string
-              description: Clever section unique identifier
-            creationDate:
-              type: string
-              description: The creation date of the section on clever
-              format: date-time
-            modificationDate:
-              type: string
-              description: The last modification date of the section on clever
-              format: date-time
-            subject:
-              type: string
-              description: Normalized subject of the course
-              enum:
-              - english/language arts
-              - math
-              - science
-              - social studies
-              - language
-              - homeroom/advisory
-              - interventions/online learning
-              - technology and engineering
-              - PE and health
-              - arts and music
-              - other
-            termName:
-              type: string
-              description: Name of the term when this course happens
-            termStartDate:
-              type: string
-              description: Beginning date of the term
-              format: date-time
-            termEndDate:
-              type: string
-              description: End date of the term
-              format: date-time
-          description: Clever.com section-related information
         level:
           $ref: '#/components/schemas/ClassGradeLevel'
         skillsFocused:
@@ -6922,6 +7455,7 @@ components:
         enrollmentCode: jm447ear
         theme: blue-8
         assignmentsCount: 10
+        creationDate: 2024-04-19T12:29:37.191000Z
         googleClassroom:
           id: '00000000'
           alternateLink: http://classroom.google.com/c/music-theory
@@ -7010,112 +7544,6 @@ components:
         assignment:
           type: string
           description: An optional destination assignment where the original assignment will be copied. Must be a draft.
-    MicrosoftGraphAssignment:
-      type: object
-      description: A Microsoft Teams assignment
-      properties:
-        id:
-          type: string
-          description: Identifier of the assignment assigned by Microsoft Teams
-        state:
-          type: string
-          description: |
-            State of the assignment on Microsoft Teams.
-
-            * `draft`: Assignment is in draft mode
-            * `scheduled`: Assignment is scheduled to be published at a future date
-            * `published`: Assignment has been published to students
-            * `assigned`: Assignment has been assigned (legacy status)
-            * `inactive`: Assignment is inactive
-          enum:
-          - draft
-          - scheduled
-          - published
-          - assigned
-          - inactive
-        alternateLink:
-          type: string
-          description: Absolute link to this assignment in the Microsoft Teams web UI
-        assignDateTime:
-          type: string
-          format: date-time
-          description: |
-            The date when the assignment will become active on Microsoft Teams.
-
-            If set to a future date, the assignment will have status `scheduled` and won't be visible to students until this date.
-        categories:
-          type: array
-          description: List of categories where this assignment is published under
-          items:
-            type: string
-            description: A Microsoft Teams assignment category ID
-        assignToType:
-          type: string
-          description: |
-            Recipient configuration for this assignment on Microsoft Teams.
-
-            * `class`: Assignment is visible to all students in the class
-            * `individual`: Assignment is visible only to specific assigned students
-          enum:
-          - class
-          - individual
-        assignedStudentsMsIds:
-          type: array
-          description: |
-            When assignToType is 'individual', array of Microsoft Azure user IDs of students assigned to this assignment.
-            These are the students who can see and submit to this assignment on Teams.
-          items:
-            type: string
-      example:
-        id: 8e460d32-d2d4-46b3-8e1a-9b7677a48fda
-        state: scheduled
-        alternateLink: https://teams.microsoft.com/l/entity
-        assignDateTime: 2025-10-20T09:00:00Z
-        categories:
-        - 0a012acd-6e78-4cd0-89a9-80d296e48f82
-    GoogleClassroomCoursework:
-      type: object
-      properties:
-        id:
-          type: string
-          description: Identifier of the coursework assigned by Classroom
-        state:
-          type: string
-          description: State of the coursework
-        alternateLink:
-          type: string
-          description: Absolute link to this coursework in the Classroom web UI
-        topicId:
-          type:
-          - string
-          - 'null'
-          description: Identifier of the topic where the assignment is created
-      description: A coursework on Google Classroom
-      example:
-        id: '1235665432'
-        state: draft
-        alternateLink: http://classroom.google.com/c/music-theory/a/first-assignment/detail
-    GoogleClassroomSubmission:
-      type: object
-      required:
-      - id
-      - state
-      - alternateLink
-      properties:
-        id:
-          type: string
-          description: Identifier of the coursework submission assigned by Classroom
-        state:
-          type: string
-          description: State of the submission on Google Classroom
-        alternateLink:
-          type: string
-          description: Absolute link to this coursework in the Classroom web UI
-      description: A coursework submission on Google Classroom
-      example:
-        id: CgsI-00000000000
-        state: turned_in
-        alternateLink: http://classroom.google.com/c/music-theory/a/first-assignment/submissions/student/my-submission
     ClassState:
       type: string
       description: The state of a classroom
@@ -7359,6 +7787,16 @@ components:
             Meant for support and IT: display it alongside `message`, never in place of it. `message`
             is the localized, user-facing text; this field is raw provider output and is always in
             English.
+        detail:
+          type: string
+          description: |
+            A technical detail for the client's developers, never shown to users (e.g. which field of
+            an editor state is invalid). Set by some errors only.
+        reason:
+          type: string
+          description: |
+            Why the request was refused, as a machine-readable value, so a client can pick its copy.
+            The values are listed with the error code that sets it.
       example:
         code: CLIENT_ERROR
         message: Invalid request
@@ -7388,14 +7826,16 @@ components:
           description: |
             Which product the credits relate to. Set on deductions and on the credits a refund
             returns, absent on credit-pack top-ups, which are not tied to a single feature.
-          enum:
-          - omr
+            Known values (new values may be added, keep a fallback):
+
+            * `omr`: sheet music scanning
+            * `assistant`: AI conversations
         amount:
-          type: integer
+          type: number
           description: |
             How many credits this entry moved, signed: positive for top-ups
             (`+30` from a credit pack), negative for deductions (`-2` for a two-page import).
-            Sum only entries whose `state` is `active`.
+            AI conversation charges are fractional, in steps of 0.0001 (`-0.0128`). Sum only entries whose `state` is `active`.
         source:
           type: string
           description: |
@@ -7405,14 +7845,12 @@ components:
             * `purchase`: credits bought as a pack, which do not expire with the billing period
             * `free_tier`: promotional grants
             * `support`: a manual adjustment made by Flat's support team
+            * `organization`: the AI credits of the user's school (Flat for Education)
 
-            A single import can produce two entries when it spans two pools: the plan
-            allowance is drawn down first, and the remainder comes from `purchase`.
-          enum:
-          - subscription
-          - purchase
-          - free_tier
-          - support
+            New values may be added: handle unknown ones as a generic credit pool.
+
+            A single import can produce one entry per pool it spans: the plan allowance is drawn
+            down first, then the school's credits, and the remainder comes from `purchase`.
         state:
           type: string
           description: |
@@ -7427,7 +7865,8 @@ components:
         job:
           type: string
           description: |
-            Identifier of the import this entry belongs to, when it relates to one.
+            Identifier of the import (or, for `assistant`, of the AI conversation turn) this entry
+            belongs to, when it relates to one.
 
             Present on an import's deduction, on its reversal, and on credits returned when an
             import is refunded. Absent on credit-pack top-ups and manual adjustments.
@@ -7519,7 +7958,7 @@ components:
           description: Resource unique identifier
         creator:
           type: string
-          description: The User identifier of the resource creator
+          description: The User identifier of the resource creator, who owns and can edit it
         type:
           $ref: '#/components/schemas/EduResourceType'
         privacy:
@@ -7708,6 +8147,49 @@ components:
       type: array
       items:
         $ref: '#/components/schemas/Grade'
+    GoogleClassroomCoursework:
+      type: object
+      properties:
+        id:
+          type: string
+          description: Identifier of the coursework assigned by Classroom
+        state:
+          type: string
+          description: State of the coursework
+        alternateLink:
+          type: string
+          description: Absolute link to this coursework in the Classroom web UI
+        topicId:
+          type:
+          - string
+          - 'null'
+          description: Identifier of the topic where the assignment is created
+      description: A coursework on Google Classroom
+      example:
+        id: '1235665432'
+        state: draft
+        alternateLink: http://classroom.google.com/c/music-theory/a/first-assignment/detail
+    GoogleClassroomSubmission:
+      type: object
+      required:
+      - id
+      - state
+      - alternateLink
+      properties:
+        id:
+          type: string
+          description: Identifier of the coursework submission assigned by Classroom
+        state:
+          type: string
+          description: State of the submission on Google Classroom
+        alternateLink:
+          type: string
+          description: Absolute link to this coursework in the Classroom web UI
+      description: A coursework submission on Google Classroom
+      example:
+        id: CgsI-00000000000
+        state: turned_in
+        alternateLink: http://classroom.google.com/c/music-theory/a/first-assignment/submissions/student/my-submission
     GroupCreation:
       type: object
       properties:
@@ -7770,6 +8252,7 @@ components:
         usersCount: 24
         readOnly: true
         organization: '0000000000000000000000042'
+        creationDate: 2024-04-19T12:29:37.191000Z
     GroupDetails:
       type: object
       required:
@@ -7826,6 +8309,7 @@ components:
         name: 5th Grade - Teachers
         type: classTeachers
         organization: '0000000000000000000000042'
+        creationDate: 2024-04-19T12:29:37.191000Z
         usersCount: 2
         readOnly: false
     GroupType:
@@ -7911,6 +8395,8 @@ components:
         lms: canvas
         organization: 5832c801a4bedc05f4fb4993
         creator: 5832bf149995c4024bd6de7d
+        creationDate: 2024-04-19T12:29:37.191000Z
+        lastUsage: 2024-04-19T12:29:37.191000Z
         consumerKey: 200082F5-FAFD-4C6E-BB19-7DAB5D6264D4
         consumerSecret: ABCDE1234
         enableEmailMatching: true
@@ -8189,8 +8675,6 @@ components:
           deploymentBreakdownId:
             type: string
             description: Value of the custom claim that identifies this specific tenant (child platforms only)
-        required:
-        - deploymentId
     LtiConfiguration1p3Dynamic:
       allOf:
       - $ref: '#/components/schemas/LtiConfigurationBase'
@@ -8283,7 +8767,6 @@ components:
       required:
       - mode
       - deploymentType
-      - deploymentId
       description: LTI 1.3 deployment-based configuration creation
       properties:
         mode:
@@ -8293,13 +8776,17 @@ components:
           description: LTI 1.3 deployment-based creation mode
         deploymentType:
           type: string
-          description: Parent platform key (e.g., blackboard, schoology, classlink, manabipocket, manabipocket-stg)
+          description: Parent platform key (e.g., blackboard, schoology, classlink, manabipocket, l-gate)
         deploymentId:
           type: string
-          description: Deployment identifier provided by the platform
+          description: Deployment identifier provided by the platform. Optional for platforms that issue one client ID per tenant (ClassLink, L-Gate) only, where a configuration without deployment identifier receives every launch of its client ID
         clientId:
           type: string
-          description: OAuth2 client_id for the tenant; required for ClassLink deployments
+          description: OAuth2 client_id for the tenant; required for platforms that issue one client ID per tenant (ClassLink, L-Gate)
+        accessTokenUrl:
+          type: string
+          format: url
+          description: OAuth2 token endpoint of the tenant (for AGS/NRPS); required for platforms that issue one token endpoint per tenant (L-Gate)
         deploymentBreakdownId:
           type: string
           description: Value of the custom claim that identifies this specific tenant (for multi-tenant platforms like Schoology)
@@ -8353,6 +8840,13 @@ components:
         deploymentId:
           type: string
           description: Deployment identifier provided by the platform
+        accessTokenUrl:
+          anyOf:
+          - type: string
+            format: url
+          - type: string
+            maxLength: 0
+          description: OAuth2 token endpoint of the tenant; only for platforms that issue one token endpoint per tenant (L-Gate). An empty string clears it
         deploymentBreakdownId:
           type: string
           description: Specific tenant identifier for multi-tenant platforms
@@ -8376,9 +8870,12 @@ components:
           type: string
           description: OAuth2 client_id allocated by the platform
         accessTokenUrl:
-          type: string
-          format: url
-          description: Platform access token endpoint URL
+          anyOf:
+          - type: string
+            format: url
+          - type: string
+            maxLength: 0
+          description: Platform access token endpoint URL. An empty string clears it
         authorizationUrl:
           type: string
           format: url
@@ -8406,6 +8903,69 @@ components:
       example:
         id: 8e460d32-d2d4-46b3-8e1a-9b7677a48fda
         state: returned
+    MicrosoftGraphAssignment:
+      type: object
+      description: A Microsoft Teams assignment
+      properties:
+        id:
+          type: string
+          description: Identifier of the assignment assigned by Microsoft Teams
+        state:
+          type: string
+          description: |
+            State of the assignment on Microsoft Teams.
+
+            * `draft`: Assignment is in draft mode
+            * `scheduled`: Assignment is scheduled to be published at a future date
+            * `published`: Assignment has been published to students
+            * `assigned`: Assignment has been assigned (legacy status)
+            * `inactive`: Assignment is inactive
+          enum:
+          - draft
+          - scheduled
+          - published
+          - assigned
+          - inactive
+        alternateLink:
+          type: string
+          description: Absolute link to this assignment in the Microsoft Teams web UI
+        assignDateTime:
+          type: string
+          format: date-time
+          description: |
+            The date when the assignment will become active on Microsoft Teams.
+
+            If set to a future date, the assignment will have status `scheduled` and won't be visible to students until this date.
+        categories:
+          type: array
+          description: List of categories where this assignment is published under
+          items:
+            type: string
+            description: A Microsoft Teams assignment category ID
+        assignToType:
+          type: string
+          description: |
+            Recipient configuration for this assignment on Microsoft Teams.
+
+            * `class`: Assignment is visible to all students in the class
+            * `individual`: Assignment is visible only to specific assigned students
+          enum:
+          - class
+          - individual
+        assignedStudentsMsIds:
+          type: array
+          description: |
+            When assignToType is 'individual', array of Microsoft Azure user IDs of students assigned to this assignment.
+            These are the students who can see and submit to this assignment on Teams.
+          items:
+            type: string
+      example:
+        id: 8e460d32-d2d4-46b3-8e1a-9b7677a48fda
+        state: scheduled
+        alternateLink: https://teams.microsoft.com/l/entity
+        assignDateTime: 2025-10-20T09:00:00Z
+        categories:
+        - 0a012acd-6e78-4cd0-89a9-80d296e48f82
     TutteoProduct:
       description: |
         A Tutteo product.
@@ -8478,7 +9038,15 @@ components:
           - user
           - group
           description: |
-            The type of the collaborator for the resource
+            How the current user reaches the resource: `owner`, `user` when a permission names them personally, or `group` when they only reach it through a group (a group share, or a collection shared with a group).
+        source:
+          type: string
+          description: |
+            `collection` when the current user reaches this score only through a shared collection it was filed into, unset otherwise. More values may be added: treat an unknown one as indirect access.
+            Such access is never admin: removing the score as this user removes it from their own collections, it does not leave the shared collection.
+        sourceCollection:
+          type: string
+          description: The shared collection the access comes from, when `source` is `collection`
       description: The rights of the current user on a score or collection
       example:
         aclRead: true
@@ -8517,6 +9085,19 @@ components:
             type: boolean
             description: |
               If this property is `true`, this is still a pending invitation
+          source:
+            type: string
+            description: |
+              How this collaborator reaches the score. More values may be added: treat an unknown one as indirect access.
+
+              * `direct`: shared on the score itself, or its owner.
+              * `collection`: through a shared collection the score was filed into, see `sourceCollection`. Access through a collection is at most write.
+
+              Collaborators reaching the score through a collection are only listed when the requesting user can read that collection.
+          sourceCollection:
+            type: string
+            description: |
+              When `source` is `collection`, the unique identifier of the collection the access comes from.
     ResourceCollaboratorCreation:
       type: object
       properties:
@@ -8731,6 +9312,25 @@ components:
       - library
       - musicxml
       default: library
+    OmrRequestableExport:
+      type: string
+      description: |
+        Export format that can be listed in `requestedExports`. Any format `getOmrJobExport`
+        serves is accepted, but only the ones rendered when the job finishes are kept:
+
+        * `mp3`: audio rendering of the recognized score.
+
+        The other formats (`musicxml`, `mxl`, `midi`, ...) are converted on download, are
+        always available from `getOmrJobExport` once the job is `done`, and are ignored here.
+      enum:
+      - musicxml
+      - mxl
+      - midi
+      - abc
+      - pdf
+      - flat
+      - thumbnail.png
+      - mp3
     OmrJobStatus:
       type: string
       description: |
@@ -8782,6 +9382,19 @@ components:
             only steps your client can actually render.
           items:
             $ref: '#/components/schemas/OmrStepName'
+          default: []
+        requestedExports:
+          type: array
+          description: |
+            Exports to render as part of the job, so they are ready when it reaches `done`. The
+            job stays `processing` until they are rendered. A rendering failure never fails the
+            job: it still ends `done`, and the failed export is missing from `result.exports`.
+
+            The formats rendered this way are listed by `getOmrCapabilities` in
+            `requestableExports`. Other export formats are accepted and ignored: they are
+            converted on download and need no request. Rendering is included in the job's credits.
+          items:
+            $ref: '#/components/schemas/OmrRequestableExport'
           default: []
         autoRotate:
           type: boolean
@@ -8882,6 +9495,13 @@ components:
           description: Steps this job pauses at for client input, echoing the value set at creation.
           items:
             $ref: '#/components/schemas/OmrStepName'
+        requestedExports:
+          type: array
+          description: |
+            Exports rendered as part of the job, echoing the value set at creation. For example
+            `["mp3"]`. New values may be added over time.
+          items:
+            type: string
         autoRotate:
           type: boolean
           description: Whether the job was created with `autoRotate`, echoing the value set at creation.
@@ -8933,6 +9553,17 @@ components:
           description: |
             Localized, user-facing error message, present when `status` is `error`. Rendered in
             the caller's locale and safe to display as-is. Pair with `errorCode` for branching.
+        isCancellable:
+          type: boolean
+          readOnly: true
+          description: |
+            Whether `POST /omr/jobs/{job}/cancel` would cancel this job now: `true` for a draft, a
+            job waiting in the queue, or a job paused at an interactive step. `false` once
+            recognition is running and after the job has finished.
+
+            This is a snapshot: a queued job can start between this read and the cancel request,
+            so keep handling the `409` `OMR_JOB_NOT_CANCELLABLE` response. When absent, treat the
+            job as you would without this field.
         creationDate:
           type: string
           format: date-time
@@ -8955,7 +9586,7 @@ components:
           type: string
           description: |
             Stable progress key (for example `OMR_QUEUED`, `OMR_PROCESSING_PAGE`,
-            `OMR_CREATING_SCORE`), for matching the current phase in a stepper UI
+            `OMR_CREATING_SCORE`, `OMR_RENDERING_AUDIO`), for matching the current phase in a stepper UI
             independent of locale.
     OmrJobResult:
       type: object
@@ -8966,7 +9597,10 @@ components:
           description: Created score ID, when `output` is `library`.
         exports:
           type: array
-          description: Formats available via `getOmrJobExport`, for example `["musicxml", "mxl", "midi"]`.
+          description: |
+            Formats ready to download via `getOmrJobExport`, for example
+            `["musicxml", "mxl", "midi", "abc", "pdf"]`. A rendered export such as `mp3` is listed
+            only once it has been rendered.
           items:
             type: string
     OmrJobFileMetadata:
@@ -9070,7 +9704,14 @@ components:
           description: General MIDI program number.
         transposeKey:
           type: string
-          description: Transposition or written key shown in the UI, for example `F` for Horn in F.
+          description: |
+            The key this part is written for, as printed: for example `F` for a Horn in F part or `Bb`
+            for a B flat clarinet part. Absent when the part is treated as concert pitch.
+
+            This is the instrument's transposition, not a request to transpose the score. The
+            recognized notes are always kept exactly as printed; the key only sets how the part sounds
+            on playback. It is derived from the resolved instrument, so a transposing instrument whose
+            part is printed at concert pitch may still report its usual key: let the user confirm it.
         resolvedConfidence:
           type: string
           description: Server confidence in the resolved instrument match.
@@ -9150,8 +9791,14 @@ components:
         transposeKey:
           type: string
           description: |
-            Override the transposition / written key: a pitch class as a letter `A`-`G` with an
-            optional accidental. For example `F` for Horn in F or `Bb` for a B flat clarinet.
+            Override the key this part is written for, as printed: a pitch class as a letter `A`-`G`
+            with an optional accidental. For example `F` for a Horn in F part or `Bb` for a B flat
+            clarinet part. Send `C` for a part printed at concert pitch; this removes any
+            transposition. Omit the field to keep the detected value.
+
+            This does not transpose the score. The recognized notes are always kept exactly as
+            printed; the key only sets the instrument's transposition, so playback sounds at concert
+            pitch. Users who want the music in another key transpose it in the editor after import.
 
             The accidental may be ASCII `b` (flat) or `#` (sharp), or the Unicode music glyphs
             `♭` (U+266D) and `♯` (U+266F). Unicode accidentals are normalized to their ASCII
@@ -9201,6 +9848,13 @@ components:
           description: Export formats available via `getOmrJobExport`.
           items:
             type: string
+        requestableExports:
+          type: array
+          description: |
+            Exports that can be listed in `requestedExports` when creating a job, for example
+            `["mp3"]`.
+          items:
+            type: string
         outputs:
           type: array
           description: Output destinations the account can use when creating a job.
@@ -9211,10 +9865,16 @@ components:
           description: Maximum number of input files that can be added to a single job.
         maxPages:
           type: integer
-          description: Maximum number of pages allowed across all input files of a single job.
+          description: |-
+            Maximum number of pages allowed across all input files of a single job.
+
+            For a Flat for Education free trial, this is the trial's whole page budget, shared by
+            all its imports. What the trial has left is `remainingCredits`.
         maxParallelJobs:
           type: integer
-          description: Maximum number of OMR jobs that can run in parallel for this account.
+          description: |-
+            Suggested number of OMR jobs a client should start at once. Not enforced: additional
+            jobs are queued.
         maxFileSize:
           type: integer
           description: Maximum size of a single file, in bytes.
@@ -9252,8 +9912,13 @@ components:
           type: integer
           description: Credits charged per page.
         remainingCredits:
-          type: integer
-          description: OMR credits remaining for the account.
+          type: number
+          description: |-
+            Credits remaining for the account. A whole number unless `fractionalCredits=true` is passed.
+
+            For a Flat for Education free trial, the credits for the pages the trial has left to
+            import (a page budget shared by all its imports), not the plan balance. A larger
+            document is refused with `SCORE_IMPORT_OMR_TRIAL_PAGES_LEFT`.
         retentionDays:
           type: integer
           description: |
@@ -9369,6 +10034,7 @@ components:
             type: string
       description: Details of an invitation to join an organization
       example:
+        creationDate: 2024-04-19T12:29:37.191000Z
         customCode: code
         email: edu@flat.io
         id: 59590bab53b1af260610000
@@ -9764,11 +10430,13 @@ components:
       - vimeo
     ScoreTrackPurpose:
       type: string
-      description: The purpose of the audio track
+      description: |-
+        The purpose of the audio track
       default: common
       enum:
       - common
       - performanceSubmission
+      - personal
     ScoreTrackState:
       type: string
       description: State of the track
@@ -10216,6 +10884,7 @@ components:
         - '000000000000000000000010'
         - '000000000000000000000020'
         description: New revision
+        date: 2024-04-19T12:29:37.191000Z
         autosave: true
     ScoreRevisionCreation:
       required:
@@ -10357,6 +11026,14 @@ components:
           type: string
           description: |
             A raw version of the comment, that can be displayed without the mentions. If you use mentions, this property must be set.
+        mentions:
+          type: array
+          description: |
+            The list of user identifiers mentioned in this comment.
+
+            This replaces the whole list: omitting it clears the mentions of the comment.
+          items:
+            type: string
         context:
           $ref: '#/components/schemas/ScoreCommentContext'
       description: Update of a comment
@@ -10366,7 +11043,6 @@ components:
         rawComment: '@flat: Great work!'
         mentions:
         - '000000000000000000000000'
-        replyTo: '000000000000000000000000'
         context:
           partUuid: 91982db7-2e6d-285e-7a19-76b4bd005b8b
           staffUuid: 9395d8f3-f42b-47b6-8c5d-6ba704961ec0
@@ -10469,6 +11145,8 @@ components:
         score: '000000000000000000000042'
         revision: '000000000000000000000011'
         replyTo: '000000000000000000000000'
+        date: 2024-04-19T12:29:37.191000Z
+        modificationDate: 2024-04-19T12:29:37.191000Z
         comment: '@[000000000000000000000000:flat] Great work!'
         rawComment: '@flat: Great work!'
         context:
@@ -10496,6 +11174,316 @@ components:
       - write
       - copy
       - performance
+    ScoreSourceManifest:
+      type: object
+      description: |
+        The scanned pages and source map of a score imported from a scan or PDF. The page images
+        are served by `GET /scores/{score}/source/pages/{index}`, not in this manifest, so the
+        manifest never carries an expiring URL.
+      required:
+      - id
+      - kind
+      - measures
+      - bytes
+      - map
+      - pages
+      properties:
+        id:
+          type: string
+          description: Unique identifier of the source
+        kind:
+          type: string
+          description: |
+            How the source was produced. Known values (more may be added, keep a fallback):
+            * `omr`: recognized from a scan or PDF
+        measures:
+          type: array
+          description: |
+            Measure uuids of the score when it was imported, in index order. The source map refers
+            to measures by index: compare these uuids with the current score to find which mapped
+            measures still exist after edits.
+          items:
+            type: string
+        bytes:
+          type: integer
+          description: Total size of the `full` page images, in bytes
+        map:
+          $ref: '#/components/schemas/ScoreSourceMap'
+        pages:
+          type: array
+          description: The processed pages, in the order of the source map pages
+          items:
+            $ref: '#/components/schemas/ScoreSourcePage'
+    ScoreSourcePage:
+      type: object
+      description: A processed page of a score source
+      required:
+      - index
+      - width
+      - height
+      - images
+      properties:
+        index:
+          type: integer
+          description: Index of the page, the same as the source map page it matches
+        input:
+          type: integer
+          description: Index of the uploaded file the page comes from, when known
+        inputPage:
+          type: integer
+          description: Page of the uploaded file the page comes from (0-based), when known
+        part:
+          type: string
+          description: |
+            Set when the page is half of a scanned two-page spread. Known values (more may be added,
+            keep a fallback): `left`, `right`.
+        width:
+          type: integer
+          description: |
+            Width of the page frame in pixels. The source map coordinates are normalized, so the
+            `half` and `full` images (same aspect ratio) use the same values: multiply by the image
+            width.
+        height:
+          type: integer
+          description: Height of the page frame in pixels
+        images:
+          $ref: '#/components/schemas/ScoreSourcePageImages'
+    ScoreSourcePageImages:
+      type: object
+      description: Stored sizes of a source page
+      required:
+      - half
+      - full
+      properties:
+        half:
+          $ref: '#/components/schemas/ScoreSourcePageImage'
+        full:
+          $ref: '#/components/schemas/ScoreSourcePageImage'
+    ScoreSourcePageImage:
+      type: object
+      description: A stored WebP image of a source page
+      required:
+      - width
+      - height
+      - bytes
+      - sha256
+      properties:
+        width:
+          type: integer
+          description: Image width in pixels
+        height:
+          type: integer
+          description: Image height in pixels
+        bytes:
+          type: integer
+          description: File size in bytes
+        sha256:
+          type: string
+          description: |
+            Hex SHA-256 of the file. Stable across storage providers and signed URLs, so use it as
+            the cache key of the image.
+    ScoreSourcePageUrl:
+      type: object
+      description: A temporary link to a source page image
+      required:
+      - url
+      properties:
+        url:
+          type: string
+          description: Signed URL of the image, valid for about an hour
+    ScoreSourceMap:
+      type: object
+      description: |
+        Where the bars of the score are on the scanned pages (`format: flat.score-source-map`).
+
+        Coordinates are normalized to the page frame: `x` in 0..1 of the page width, `y` in 0..1 of
+        the page height, origin top-left, `y` down. The same values apply to the `half` and `full`
+        images. The producer emits the values listed in each field only, but readers must ignore
+        unknown keys, read an unknown `src` of a system or bar as `guessed`, and an unknown time
+        `src` as `linear`.
+      required:
+      - format
+      - version
+      - pages
+      properties:
+        format:
+          type: string
+          description: Always `flat.score-source-map`
+        version:
+          type: integer
+          description: Major version of the format. Additive changes do not bump it.
+        pages:
+          type: array
+          description: Every processed page, in the order of the manifest pages
+          items:
+            $ref: '#/components/schemas/ScoreSourceMapPage'
+        unplaced:
+          type: array
+          description: Measures of the score that no bar of the scan maps to
+          items:
+            type: object
+            required:
+            - measure
+            - reason
+            properties:
+              measure:
+                type: integer
+                description: Index into the manifest `measures`
+              reason:
+                type: string
+                description: |
+                  Why the measure is not on a page. Known values (more may be added, keep a fallback):
+                  * `inserted`: added to the score after the scan, or by the recognition
+                  * `unjoined`: on a system that could not be matched to the score
+    ScoreSourceMapPage:
+      type: object
+      description: The systems of a scanned page
+      required:
+      - index
+      - systems
+      properties:
+        index:
+          type: integer
+          description: |
+            Index of the page (0-based), equal to its position in `pages` and to the manifest page
+            index. For a PDF it is the page of the uploaded file. An uploaded image can give several
+            pages: a photographed book spread is split into its left and right halves, and a very tall
+            capture into strips. The manifest page's `input`, `inputPage` and `part` say where each
+            page comes from.
+        systems:
+          type: array
+          description: The systems found on the page, empty when none could be placed
+          items:
+            $ref: '#/components/schemas/ScoreSourceMapSystem'
+    ScoreSourceMapSystem:
+      type: object
+      description: |
+        A system, partitioned in bars: `bars[i]` spans `barlines.x[i]` to `barlines.x[i + 1]`, over
+        every staff of the system.
+      required:
+      - src
+      - joined
+      - staves
+      - barlines
+      - bars
+      properties:
+        src:
+          type: string
+          description: |
+            How reliable the position of the system is. Known values (more may be added, read an
+            unknown one as `guessed`):
+            * `measured`: found on the scan
+            * `guessed`: estimated, highlight the whole system and show no cursor
+        joined:
+          type: boolean
+          description: |
+            `true` when every bar has a `measure` (an integer or `null`), `false` when no bar has one
+            because the system could not be matched to the score
+        staves:
+          type: array
+          description: |
+            One entry per instrument unit (a grand staff is one), top to bottom. Only the staves whose
+            lines could be read are listed, so a staff can be missing and the position in this list is
+            not a part index: use `part`.
+          items:
+            $ref: '#/components/schemas/ScoreSourceMapStaff'
+        barlines:
+          type: object
+          required:
+          - x
+          properties:
+            x:
+              type: array
+              description: Strictly increasing `x` of the barlines, one more than the bars
+              items:
+                type: number
+        bars:
+          type: array
+          items:
+            $ref: '#/components/schemas/ScoreSourceMapBar'
+    ScoreSourceMapStaff:
+      type: object
+      description: A staff of a system
+      required:
+      - y
+      properties:
+        y:
+          type: array
+          description: '`[top, bottom]` of the staff, top first'
+          items:
+            type: number
+        part:
+          type: integer
+          description: |
+            Index of the part of the score the staff belongs to (0-based), in the order of the parts
+            in the MusicXML. Optional: absent means unknown, never part 0.
+    ScoreSourceMapBar:
+      type: object
+      description: A bar of a system
+      required:
+      - src
+      - time
+      properties:
+        measure:
+          type:
+          - integer
+          - 'null'
+          description: |
+            Index into the manifest `measures`, that is the 0-based index of the `<measure>` in the
+            score as imported (the same index in every part). Present only when the system is
+            `joined`.
+
+            `null` when the printed bar became no measure of the score: the recognition dropped it.
+            Highlight it if you want, but there is no measure to play or seek to.
+
+            Several bars share a measure when a multi-measure rest printed as separate bars was folded
+            into one measure, each with a `slice`.
+        slice:
+          type: array
+          description: |
+            `[i, n]`: this bar is the `i`-th (0-based) of the `n` printed bars that share one
+            `measure` (the bars of a folded multi-measure rest, each one bar of rest). Split the
+            measure's duration evenly across them to move a cursor bar by bar. Absent when the bar is
+            the only one of its measure.
+          items:
+            type: integer
+        src:
+          type: string
+          description: |
+            Reliability of the bar, the worst of its two edges. Known values (more may be added, read
+            an unknown one as `guessed`):
+            * `measured`: both edges found on the scan
+            * `interpolated`: an edge was deduced rather than read on a barline. The left edge of
+              the first bar of a system is often interpolated: there is usually no barline there, so
+              it comes from the start of the staff or from the first note, and can land a little off.
+            * `guessed`: estimated, highlight the whole system and show no cursor
+        time:
+          $ref: '#/components/schemas/ScoreSourceMapTime'
+    ScoreSourceMapTime:
+      type: object
+      description: How the playing time of a bar maps to its width
+      required:
+      - src
+      - knots
+      properties:
+        src:
+          type: string
+          description: |
+            How the knots were obtained. Known values (more may be added, read an unknown one as
+            `linear`):
+            * `pixel`: measured on the scan
+            * `model`: predicted from the recognition's estimate of where each note is. Several
+              knots can share the same `x`; read such a bar as `linear` if that suits your cursor.
+            * `linear`: the two edges of the bar, nothing in between
+        knots:
+          type: array
+          description: |
+            `[f, x]` pairs: `f` is the fraction of the bar's duration (first 0, last 1, strictly
+            increasing) and `x` the position, inside the bar and not decreasing. Interpolate linearly.
+          items:
+            type: array
+            items:
+              type: number
     TaskExportOptions:
       type: object
       properties:
@@ -10546,6 +11534,9 @@ components:
         revision:
           type: string
           description: The score revision identifier for tasks related to scores
+        omrJob:
+          type: string
+          description: The OMR job unique identifier, for tasks rendering an export of an OMR job (e.g. `audio-export` of its `mp3`)
         progress:
           type: object
           description: Details about the task progression
@@ -10901,6 +11892,7 @@ components:
       example:
         url: https://demo.flat.io/auth/signin-link/00000000-0000-0000-0000-000000000000?next=%2F
         token: 0
+        expirationDate: 2024-04-19T12:29:37.191000Z
     OrganizationUserAccessTokenCreation:
       required:
       - scopes
@@ -10952,6 +11944,19 @@ components:
           - 'null'
           description: Personal website URL
   parameters:
+    fractionalCredits:
+      name: fractionalCredits
+      in: query
+      description: |
+        Return credit counts with their fractional part (e.g. `9.976`). Some features, such as AI
+        conversations, use fractions of a credit.
+
+        Without it, counts are whole numbers, for clients that decode them as integers: balances
+        are rounded toward zero, usage is rounded up, and ledger amounts are rounded toward zero.
+      required: false
+      schema:
+        type: boolean
+        default: false
     limit:
       name: limit
       in: query
@@ -10977,18 +11982,6 @@ components:
         The paginated API URLs are returned in the `Link` header when requesting the API. These URLs will contain a `next` and `previous` cursor based on the available data.
       schema:
         type: string
-    eventProperties:
-      name: eventProperties
-      in: query
-      description: |
-        Optional analytics properties merged into the analytics events recorded for this request.
-
-        JSON-encoded string representing event properties. Example:
-
-        - `?eventProperties={"context":"discover","screenLevel0":"home"}`
-      schema:
-        type: string
-      example: '{"context":"discover","screenLevel0":"home","screenRoute":"/discover"}'
     sortDirection:
       name: direction
       in: query
