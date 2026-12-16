@@ -30,7 +30,7 @@ info:
     name: Flat
     url: https://flat.io/developers/docs/api/
     email: developers@flat.io
-  version: 2.27.0
+  version: 2.28.0
   x-logo:
     url: https://prod.flat-cdn.com/img/logo-flat.svg
 servers:
@@ -2909,8 +2909,10 @@ paths:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
           description: |
-            * `AI_DISABLED`: the account turned AI features off in its AI preferences. Do
-              not offer an upgrade.
+            * `AI_DISABLED`: AI features are turned off for the account. Do not offer an upgrade.
+              `reason` says who turned them off: `organization` (the school's admins, for every
+              member: show the feature locked by the school) or `preference` (the account, in its AI
+              preferences).
             * `OMR_DISABLED`: PDF and image imports are turned off for everyone for now (for
               example during an incident). Jobs already started finish. Try again later.
           content:
@@ -3185,6 +3187,170 @@ paths:
       - OAuth2:
         - omr
         - omr.readonly
+  /omr/jobs/{job}/source:
+    parameters:
+    - name: job
+      in: path
+      description: Unique identifier of the OMR job
+      required: true
+      schema:
+        type: string
+    get:
+      tags:
+      - OMR
+      summary: Get the scanned pages and source map of a job
+      description: |
+        Get the manifest of the processed pages and the source map of a finished job: where each
+        bar of the result sits on the pages. Works for every `output`. A bar's `measure` is the
+        0-based index of the measure in the job's MusicXML export.
+
+        The source is copied after the job turns `done`: until then this returns `404` with the code
+        `SCORE_SOURCE_PENDING`, retry in a few seconds. `SCORE_SOURCE_NOT_FOUND` means the job has
+        no source. Once data retention has erased the job, this returns 409 `OMR_JOB_EXPIRED`.
+
+        The response carries an `ETag`: send it back in `If-None-Match` to get a `304` when
+        nothing changed.
+      operationId: getOmrJobSource
+      parameters:
+      - name: If-None-Match
+        in: header
+        description: ETag of a previous response
+        schema:
+          type: string
+      responses:
+        '200':
+          description: The source manifest
+          headers:
+            ETag:
+              description: Identifies the stored source and the served format
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OmrJobSourceManifest'
+        '304':
+          description: The source did not change since the ETag sent in `If-None-Match`
+        '404':
+          description: |
+            Job not found, `SCORE_SOURCE_PENDING` while the source is copied (retry), or
+            `SCORE_SOURCE_NOT_FOUND` when the job has none
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '409':
+          description: |
+            `OMR_JOB_NOT_DONE`: the job is not finished yet, retry once it is `done`.
+            `OMR_JOB_EXPIRED`: the job's files have been erased by the data retention policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - omr
+        - omr.readonly
+  /omr/jobs/{job}/source/pages/{index}:
+    parameters:
+    - name: job
+      in: path
+      description: Unique identifier of the OMR job
+      required: true
+      schema:
+        type: string
+    - name: index
+      in: path
+      description: Index of the page in the source manifest (`ScoreSourcePage.index`)
+      required: true
+      schema:
+        type: integer
+        minimum: 0
+    get:
+      tags:
+      - OMR
+      summary: Get a scanned page of a job
+      description: |
+        Redirect (`302`) to a temporary signed URL of a processed page image (WebP) of the job,
+        valid for about an hour.
+      operationId: getOmrJobSourcePage
+      parameters:
+      - name: size
+        in: query
+        description: |
+          Image size:
+          * `half`: half the resolution of `full`
+          * `full`: the stored resolution, with the aspect ratio of the page frame
+        schema:
+          type: string
+          enum:
+          - half
+          - full
+          default: full
+      - name: url
+        in: query
+        description: Return a JSON with the `url` instead of redirecting
+        schema:
+          type: boolean
+      - name: If-None-Match
+        in: header
+        description: ETag of a previous image response
+        schema:
+          type: string
+      responses:
+        '200':
+          description: |
+            The signed URL when `url` is `true`, or the image itself when the storage cannot sign
+            URLs
+          headers:
+            ETag:
+              description: Hash of the image, when the image itself is returned
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScoreSourcePageUrl'
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '302':
+          description: Redirect to the signed URL of the image
+        '304':
+          description: The image did not change since the ETag sent in `If-None-Match`
+        '404':
+          description: |
+            Job not found, `SCORE_SOURCE_PENDING` while the source is copied (retry), or
+            `SCORE_SOURCE_NOT_FOUND` for a missing source or page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        '409':
+          description: |
+            `OMR_JOB_NOT_DONE`: the job is not finished yet, retry once it is `done`.
+            `OMR_JOB_EXPIRED`: the job's files have been erased by the data retention policy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+        default:
+          description: Error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FlatErrorResponse'
+      security:
+      - OAuth2:
+        - omr
+        - omr.readonly
   /omr/jobs/{job}/start:
     parameters:
     - name: job
@@ -3222,8 +3388,10 @@ paths:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
           description: |
-            * `AI_DISABLED`: the account turned AI features off in its AI preferences. Do
-              not offer an upgrade.
+            * `AI_DISABLED`: AI features are turned off for the account. Do not offer an upgrade.
+              `reason` says who turned them off: `organization` (the school's admins, for every
+              member: show the feature locked by the school) or `preference` (the account, in its AI
+              preferences).
             * `OMR_DISABLED`: PDF and image imports are turned off for everyone for now (for
               example during an incident). Jobs already started finish. Try again later.
           content:
@@ -3278,8 +3446,9 @@ paths:
                 $ref: '#/components/schemas/OmrJob'
         '403':
           description: |
-            * `AI_DISABLED`: the account turned AI features off in its AI preferences since the job
-              started. Do not offer an upgrade.
+            * `AI_DISABLED`: AI features were turned off for the account since the job started. Do
+              not offer an upgrade. `reason` says who turned them off: `organization` (the school's
+              admins) or `preference` (the account, in its AI preferences).
           content:
             application/json:
               schema:
@@ -4170,8 +4339,10 @@ paths:
                 $ref: '#/components/schemas/FlatErrorResponse'
         '403':
           description: |
-            * `AI_DISABLED`: importing a PDF or an image runs OMR, which the account turned off in its
-              AI preferences. A PDF exported from Flat is still imported. Do not offer an upgrade.
+            * `AI_DISABLED`: importing a PDF or an image runs OMR, which is turned off for the account.
+              A PDF exported from Flat is still imported. Do not offer an upgrade. `reason` says who
+              turned it off: `organization` (the school's admins) or `preference` (the account, in
+              its AI preferences).
             * `OMR_DISABLED`: PDF and image imports run OMR, which is turned off for everyone for now
               (for example during an incident). A PDF exported from Flat is still imported. Try
               again later.
@@ -11742,6 +11913,40 @@ components:
           description: The processed pages, in the order of the source map pages
           items:
             $ref: '#/components/schemas/ScoreSourcePage'
+    OmrJobSourceManifest:
+      type: object
+      description: |
+        The processed pages and source map of an OMR job, whatever its `output`. The page images are
+        served by `GET /omr/jobs/{job}/source/pages/{index}`, not in this manifest, so the manifest
+        never carries an expiring URL.
+
+        A bar's `measure` in the map is the 0-based index of the measure in the job's MusicXML
+        export. The pages and map are erased with the job's other files by the data retention.
+      required:
+      - id
+      - kind
+      - bytes
+      - map
+      - pages
+      properties:
+        id:
+          type: string
+          description: Unique identifier of the source
+        kind:
+          type: string
+          description: |
+            How the source was produced. Known values (more may be added, keep a fallback):
+            * `omr`: recognized from a scan or PDF
+        bytes:
+          type: integer
+          description: Total size of the `full` page images, in bytes
+        map:
+          $ref: '#/components/schemas/ScoreSourceMap'
+        pages:
+          type: array
+          description: The processed pages, in the order of the source map pages
+          items:
+            $ref: '#/components/schemas/ScoreSourcePage'
     ScoreSourcePage:
       type: object
       description: A processed page of a score source
@@ -11856,7 +12061,7 @@ components:
             properties:
               measure:
                 type: integer
-                description: Index into the manifest `measures`
+                description: 0-based index of the measure, as in a bar's `measure`
               reason:
                 type: string
                 description: |
@@ -11957,9 +12162,9 @@ components:
           - integer
           - 'null'
           description: |
-            Index into the manifest `measures`, that is the 0-based index of the `<measure>` in the
-            score as imported (the same index in every part). Present only when the system is
-            `joined`.
+            0-based index of the `<measure>` in the score as imported (the same index in every part):
+            in the job's MusicXML export for a job's source, and into the manifest `measures` for a
+            score's source. Present only when the system is `joined`.
 
             `null` when the printed bar became no measure of the score: the recognition dropped it.
             Highlight it if you want, but there is no measure to play or seek to.
